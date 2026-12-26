@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { JOB_STATUSES, dedupeKey, type JobStatus } from "@/lib/jobEmail";
+import { JOB_STATUSES, clean, dedupeKey, type JobStatus } from "@/lib/jobEmail";
 
 export type JobApplication = {
   id: number;
@@ -32,6 +32,76 @@ export async function getJobApplications(): Promise<JobApplication[]> {
     return [];
   }
   return (data ?? []) as JobApplication[];
+}
+
+function time(iso: string | null) {
+  return iso ? new Date(iso).getTime() : 0;
+}
+
+/**
+ * Rapikan data lama hasil parser versi awal: nama perusahaan berisi placeholder/link tracking
+ * Jobstreet. Baris yang setelah dibersihkan ternyata sama dengan baris lain (mis. "Dilamar" kotor
+ * + "Ditolak" bersih dari email pembaruan) digabung jadi satu. Aman dijalankan berulang.
+ */
+export async function repairJobApplications(
+  db: ReturnType<typeof createAdminClient>,
+): Promise<{ cleaned: number; merged: number }> {
+  const { data, error } = await db.from("job_applications").select(COLUMNS + ", dedupe_key");
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as (JobApplication & { dedupe_key: string })[];
+
+  const byKey = new Map(rows.map((r) => [r.dedupe_key, r]));
+  let cleaned = 0;
+  let merged = 0;
+
+  for (const row of rows) {
+    const position = clean(row.position);
+    const company = clean(row.company);
+    if (position === row.position && company === row.company) continue;
+    if (!position || !company) continue;
+
+    const key = dedupeKey(row.source, position, company);
+    const target = byKey.get(key);
+
+    if (!target || target.id === row.id) {
+      const { error: e } = await db
+        .from("job_applications")
+        .update({ position, company, dedupe_key: key })
+        .eq("id", row.id);
+      if (e) throw new Error(e.message);
+      byKey.delete(row.dedupe_key);
+      Object.assign(row, { position, company, dedupe_key: key });
+      byKey.set(key, row);
+      cleaned++;
+      continue;
+    }
+
+    // Gabung ke target: tanggal lamar paling awal, status dari pembaruan paling baru.
+    const newer = time(row.last_update_at) > time(target.last_update_at) ? row : target;
+    const appliedTimes = [row.applied_at, target.applied_at].filter(Boolean) as string[];
+    const patch = {
+      status: newer.status,
+      last_update_at: newer.last_update_at,
+      applied_at: appliedTimes.sort((a, b) => time(a) - time(b))[0] ?? null,
+      location: target.location ?? row.location,
+      link: target.link ?? row.link,
+      notes: [target.notes, row.notes].filter(Boolean).join("\n") || null,
+    };
+    const results = await Promise.all([
+      db.from("job_applications").update(patch).eq("id", target.id),
+      db.from("job_application_emails").update({ application_id: target.id }).eq("application_id", row.id),
+    ]);
+    const err = results.find((r) => r.error)?.error;
+    if (err) throw new Error(err.message);
+    const { error: delErr } = await db.from("job_applications").delete().eq("id", row.id);
+    if (delErr) throw new Error(delErr.message);
+
+    Object.assign(target, patch);
+    byKey.delete(row.dedupe_key);
+    merged++;
+  }
+
+  return { cleaned, merged };
 }
 
 function optText(v: unknown): string | null {

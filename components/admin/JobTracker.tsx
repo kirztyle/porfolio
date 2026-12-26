@@ -42,6 +42,7 @@ type SyncResult = {
   created: number;
   updated: number;
   ignored: number;
+  repaired: number;
   hasMore: boolean;
 };
 
@@ -107,11 +108,12 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
       setSyncMsg({
         ok: true,
         text:
-          r.processed === 0
+          (r.processed === 0
             ? "Tidak ada email baru."
             : `${r.processed} email diproses — ${r.created} lamaran baru, ${r.updated} diperbarui` +
               (r.ignored ? `, ${r.ignored} bukan notifikasi lamaran` : "") +
-              (r.hasMore ? ". Masih ada email lain, klik sinkron lagi." : "."),
+              (r.hasMore ? ". Masih ada email lain, klik sinkron lagi." : ".")) +
+          (r.repaired ? ` ${r.repaired} data lama dirapikan.` : ""),
       });
       await reload();
     } catch {

@@ -3,7 +3,7 @@ import { isAuthenticated } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchJobEmails, gmailConfigured } from "@/lib/gmail";
 import { dedupeKey, parseJobEmail } from "@/lib/jobEmail";
-import type { JobApplication } from "@/lib/jobApplications";
+import { repairJobApplications, type JobApplication } from "@/lib/jobApplications";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -25,6 +25,14 @@ export async function POST() {
   }
 
   const db = createAdminClient();
+
+  let repaired = { cleaned: 0, merged: 0 };
+  try {
+    repaired = await repairJobApplications(db);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return NextResponse.json({ error: `${msg} — sudah menjalankan migration 004?` }, { status: 500 });
+  }
 
   const [{ data: seenRows, error: seenErr }, { data: appRows, error: appErr }] = await Promise.all([
     db.from("job_application_emails").select("message_id, received_at"),
@@ -148,6 +156,7 @@ export async function POST() {
     created,
     updated,
     ignored,
+    repaired: repaired.cleaned + repaired.merged,
     // Masih ada email baru yang belum diambil di batch ini.
     hasMore: fetched.emails.length === BATCH,
   });
