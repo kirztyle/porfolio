@@ -40,6 +40,8 @@ export async function getJobApplications(): Promise<JobApplication[]> {
  * (tetap bisa dibuka di browser selama tracking-nya masih berlaku).
  */
 export async function resolveJobLink(url: string): Promise<string> {
+  // Hanya redirect tracking Jobstreet; link lain (mis. LinkedIn) sudah final.
+  if (!/^https?:\/\/url\.jobstreet\.com\//i.test(url)) return url;
   try {
     const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5000) });
     const location = res.headers.get("location");

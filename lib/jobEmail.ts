@@ -1,5 +1,5 @@
 /**
- * Parser email notifikasi lamaran kerja (saat ini: Jobstreet, versi ID & EN).
+ * Parser email notifikasi lamaran kerja: Jobstreet & LinkedIn (versi ID & EN).
  * Murni (tanpa I/O) supaya gampang dites dan dipakai ulang di route sinkron.
  */
 
@@ -20,8 +20,9 @@ export type ParsedJobEmail = {
   company: string;
   /** "applied" = konfirmasi lamaran terkirim; selain itu = pembaruan status. */
   status: JobStatus;
-  /** Link kartu lowongan di email (biasanya redirect tracking; di-resolve saat sinkron). */
+  /** Link lowongan. Jobstreet: redirect tracking (di-resolve saat sinkron); LinkedIn: sudah final. */
   link?: string;
+  location?: string;
 };
 
 /**
@@ -82,7 +83,7 @@ export function dedupeKey(source: string, position: string, company: string): st
 function detectUpdateStatus(text: string): JobStatus | null {
   const t = text.toLowerCase();
   if (
-    /tidak akan mengalami kemajuan|tidak (akan )?melanjutkan|tidak lolos|belum berhasil|not (be )?progress|unsuccessful|not moving forward|decided not to/.test(t)
+    /tidak akan mengalami kemajuan|tidak (akan )?melanjutkan|tidak lolos|belum berhasil|not (be )?progress|unsuccessful|not (be )?moving forward|decided not to/.test(t)
   ) {
     return "rejected";
   }
@@ -94,19 +95,25 @@ function detectUpdateStatus(text: string): JobStatus | null {
   return null;
 }
 
-/**
- * Kembalikan null kalau email bukan notifikasi lamaran yang dikenali
- * (mis. rekomendasi lowongan dari Jobstreet).
- */
-export function parseJobEmail(input: {
+type EmailInput = {
   from: string;
   subject: string;
   text?: string | null;
   html?: string | null;
-}): ParsedJobEmail | null {
-  const from = input.from.toLowerCase();
-  if (!from.includes("jobstreet")) return null;
+};
 
+/**
+ * Kembalikan null kalau email bukan notifikasi lamaran yang dikenali
+ * (mis. rekomendasi lowongan / job alert).
+ */
+export function parseJobEmail(input: EmailInput): ParsedJobEmail | null {
+  const from = input.from.toLowerCase();
+  if (from.includes("jobstreet")) return parseJobstreet(input);
+  if (from.includes("linkedin")) return parseLinkedIn(input);
+  return null;
+}
+
+function parseJobstreet(input: EmailInput): ParsedJobEmail | null {
   const subject = normalizeText(input.subject);
   // Utamakan HTML: versi plain-text Jobstreet berisi link tracking yang menyusup ke kalimat.
   const body = normalizeText(input.html ? htmlToText(input.html) : input.text || "");
@@ -152,4 +159,71 @@ export function parseJobEmail(input: {
 
 function jobLink(html: string | null | undefined, position: string) {
   return html ? extractJobLink(html, position) : undefined;
+}
+
+function escapeRegExp(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** "https://www.linkedin.com/comm/jobs/view/123/?trackingId=..." -> "https://www.linkedin.com/jobs/view/123/" */
+function linkedInJobLink(html: string | null | undefined, position: string): string | undefined {
+  if (!html) return undefined;
+  const pos = normalizeText(position).toLowerCase();
+  let first: string | undefined;
+  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const id = m[1].match(/linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/i)?.[1];
+    if (!id) continue;
+    const url = `https://www.linkedin.com/jobs/view/${id}/`;
+    // Kartu lowongan yang dilamar muncul pertama; rekomendasi "lowongan serupa" setelahnya.
+    first ??= url;
+    if (normalizeText(htmlToText(m[2])).toLowerCase() === pos) return url;
+  }
+  return first;
+}
+
+/**
+ * LinkedIn (jobs-noreply@linkedin.com).
+ *  Konfirmasi: subjek "Muhammad, lamaran Anda sudah dikirim ke PT X" / "..., your application was sent to PT X";
+ *              isi "... PT X <Posisi> PT X · <Lokasi> Diterapkan pada 21 Desember 2026 ..."
+ *  Pembaruan (best effort): subjek "Your application to <Posisi> at PT X" / "Lamaran Anda untuk <Posisi> di PT X".
+ */
+function parseLinkedIn(input: EmailInput): ParsedJobEmail | null {
+  const subject = normalizeText(input.subject);
+  const body = normalizeText(input.html ? htmlToText(input.html) : input.text || "");
+  const source = "linkedin";
+
+  const sent = subject.match(/(?:lamaran anda (?:sudah|telah) dikirim ke|your application was sent to) (.+)$/i);
+  if (sent) {
+    const company = clean(sent[1]);
+    const c = escapeRegExp(company);
+    // Nama perusahaan muncul beberapa kali (preheader, judul, kartu). Posisi ada di antara dua
+    // kemunculan terakhir: "... PT X <Posisi> PT X · Lokasi"; `.*` greedy melompati yang awal.
+    const card = body.match(
+      new RegExp(`.*${c} (.+?) ${c} · (.+?) (?:Diterapkan pada|Dilamar pada|Applied on)`, "i"),
+    );
+    const position = clean(card?.[1]);
+    if (!company || !position) return null;
+    return {
+      source,
+      position,
+      company,
+      status: "applied",
+      location: clean(card?.[2]) || undefined,
+      link: linkedInJobLink(input.html, position),
+    };
+  }
+
+  const update =
+    subject.match(/^(?:.+?, )?your application to (.+) at (.+)$/i) ??
+    subject.match(/^(?:.+?, )?lamaran anda untuk (.+) di (.+)$/i);
+  if (update) {
+    const status = detectUpdateStatus(body);
+    if (!status) return null;
+    const position = clean(update[1]);
+    const company = clean(update[2]);
+    if (!position || !company) return null;
+    return { source, position, company, status, link: linkedInJobLink(input.html, position) };
+  }
+
+  return null;
 }

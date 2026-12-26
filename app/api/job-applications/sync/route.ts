@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fetchJobEmails, gmailConfigured } from "@/lib/gmail";
+import { fetchJobEmails, gmailAccounts, gmailConfigured, type FetchedEmail } from "@/lib/gmail";
 import { dedupeKey, parseJobEmail } from "@/lib/jobEmail";
 import {
   mapLimit,
@@ -15,8 +15,8 @@ export const maxDuration = 60;
 
 /** Email per sinkron; sisanya diambil di klik berikutnya (menjaga di bawah batas waktu serverless). */
 const BATCH = 150;
-/** Sinkron pertama melihat ke belakang sejauh ini. */
-const FIRST_SYNC_DAYS = 180;
+/** Email yang lebih tua dari ini tidak dibaca. */
+const LOOKBACK_DAYS = 180;
 
 /** Tombol "Sinkron Gmail" di admin (sesi login). */
 export async function POST() {
@@ -68,16 +68,11 @@ async function runSync() {
   }
 
   const seen = new Set((seenRows ?? []).map((r) => r.message_id as string));
-  // Lanjut dari email terakhir yang tercatat (mundur 2 hari untuk zona waktu / email telat).
-  const latest = (seenRows ?? []).reduce<number>(
-    (max, r) => Math.max(max, r.received_at ? new Date(r.received_at).getTime() : 0),
-    0,
-  );
-  let since = latest
-    ? new Date(latest - 2 * 86400_000)
-    : new Date(Date.now() - FIRST_SYNC_DAYS * 86400_000);
+  // Jendela tetap (bukan "sejak email terakhir"): akun Gmail yang baru ditambahkan tetap
+  // terbaca riwayatnya. Murah, karena email yang sudah diproses disaring lewat envelope saja.
+  const since = new Date(Date.now() - LOOKBACK_DAYS * 86400_000);
 
-  // Lamaran Jobstreet tanpa link (diimpor sebelum fitur link ada): ambil ulang email
+  // Lamaran tanpa link (diimpor sebelum fitur link ada): ambil ulang email
   // konfirmasinya supaya link lowongan bisa diisi.
   const withoutLink = new Set((appRows ?? []).filter((r) => !r.link).map((r) => r.id as number));
   // message_id -> id lamaran asalnya (dipasang langsung, tanpa mencocokkan nama lagi).
@@ -86,31 +81,40 @@ async function runSync() {
       .filter((r) => r.kind === "applied" && withoutLink.has(r.application_id as number))
       .map((r) => [r.message_id as string, r.application_id as number]),
   );
-  for (const r of seenRows ?? []) {
-    if (refetch.has(r.message_id as string) && r.received_at && new Date(r.received_at) < since) {
-      since = new Date(new Date(r.received_at).getTime() - 86400_000);
+
+  // Baca tiap akun Gmail; satu akun gagal tidak menggagalkan yang lain.
+  const accounts = gmailAccounts();
+  const perAccount = Math.max(50, Math.floor(BATCH / accounts.length));
+  const fetchedEmails: FetchedEmail[] = [];
+  const warnings: string[] = [];
+  let matched = 0;
+  let hasMore = false;
+  for (const account of accounts) {
+    try {
+      const r = await fetchJobEmails({
+        account,
+        since,
+        limit: perAccount,
+        skip: (id) => (seen.has(id) && !refetch.has(id)) || fetchedEmails.some((m) => m.messageId === id),
+      });
+      fetchedEmails.push(...r.emails);
+      matched += r.matched;
+      if (r.emails.length === perAccount) hasMore = true;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      warnings.push(
+        /auth|credential|login/i.test(msg)
+          ? `Login Gmail ${account.user} gagal. Pastikan IMAP aktif dan password-nya App Password (bukan password akun).`
+          : `Gagal membaca Gmail ${account.user}: ${msg}`,
+      );
     }
   }
-
-  let fetched;
-  try {
-    fetched = await fetchJobEmails({
-      since,
-      limit: BATCH,
-      skip: (id) => seen.has(id) && !refetch.has(id),
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const auth = /auth|credential|login/i.test(msg);
-    return NextResponse.json(
-      {
-        error: auth
-          ? "Login Gmail gagal. Pastikan IMAP aktif dan GMAIL_APP_PASSWORD adalah App Password (bukan password akun)."
-          : `Gagal membaca Gmail: ${msg}`,
-      },
-      { status: 502 },
-    );
+  if (warnings.length === accounts.length) {
+    return NextResponse.json({ error: warnings.join(" ") }, { status: 502 });
   }
+  // Urut lama -> baru lintas akun supaya konfirmasi diproses sebelum pembaruan status.
+  fetchedEmails.sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
+  const fetched = { emails: fetchedEmails, matched };
 
   type AppRow = Pick<JobApplication, "id" | "status" | "applied_at" | "last_update_at" | "link">;
   const byKey = new Map<string, AppRow>(
@@ -172,6 +176,7 @@ async function runSync() {
           applied_at: parsed.status === "applied" ? receivedAt : null,
           last_update_at: receivedAt,
           link: link ?? null,
+          location: parsed.location ?? null,
           dedupe_key: key,
         })
         .select("id, status, applied_at, last_update_at, link")
@@ -230,6 +235,7 @@ async function runSync() {
     repaired: repaired.cleaned + repaired.merged,
     linked,
     // Masih ada email baru yang belum diambil di batch ini.
-    hasMore: fetched.emails.length === BATCH,
+    hasMore,
+    warnings,
   });
 }

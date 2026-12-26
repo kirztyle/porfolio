@@ -11,12 +11,32 @@ export type FetchedEmail = {
   html: string | null;
 };
 
-/** Query pencarian Gmail (sintaks kotak search Gmail) untuk email lamaran Jobstreet. */
+/**
+ * Query pencarian Gmail (sintaks kotak search Gmail; {a b} = OR) untuk notifikasi lamaran
+ * Jobstreet & LinkedIn. Job alert LinkedIn dikirim dari alamat lain (jobalerts-noreply).
+ */
 const GMAIL_QUERY =
-  'from:jobstreet.com {subject:"berhasil dikirim" subject:"pembaruan lamaran" subject:"application"}';
+  "{from:jobstreet.com from:jobs-noreply@linkedin.com} " +
+  '{subject:"berhasil dikirim" subject:"pembaruan lamaran" subject:"lamaran anda" subject:"application"}';
+
+export type GmailAccount = { user: string; pass: string };
+
+/**
+ * Akun Gmail yang dibaca: GMAIL_USER/GMAIL_APP_PASSWORD, lalu opsional
+ * GMAIL_USER_2/GMAIL_APP_PASSWORD_2 ... sampai _5 (mis. akun terpisah untuk LinkedIn).
+ */
+export function gmailAccounts(): GmailAccount[] {
+  const out: GmailAccount[] = [];
+  for (const suffix of ["", "_2", "_3", "_4", "_5"]) {
+    const user = process.env[`GMAIL_USER${suffix}`]?.trim();
+    const pass = process.env[`GMAIL_APP_PASSWORD${suffix}`]?.replace(/\s+/g, "");
+    if (user && pass) out.push({ user, pass });
+  }
+  return out;
+}
 
 export function gmailConfigured() {
-  return Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+  return gmailAccounts().length > 0;
 }
 
 /**
@@ -25,18 +45,16 @@ export function gmailConfigured() {
  * Mengembalikan paling banyak `limit` email terlama yang belum diproses, urut lama -> baru.
  */
 export async function fetchJobEmails({
+  account: { user, pass },
   since,
   limit,
   skip,
 }: {
+  account: GmailAccount;
   since: Date;
   limit: number;
   skip: (messageId: string) => boolean;
 }): Promise<{ emails: FetchedEmail[]; matched: number }> {
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
-  if (!user || !pass) throw new Error("GMAIL_USER / GMAIL_APP_PASSWORD belum diset di environment.");
-
   const client = new ImapFlow({
     host: "imap.gmail.com",
     port: 993,
@@ -58,7 +76,7 @@ export async function fetchJobEmails({
       // Tahap 1: envelope saja (ringan) untuk menyaring yang sudah pernah diproses.
       const fresh: { uid: number; messageId: string }[] = [];
       for await (const msg of client.fetch(uids, { envelope: true }, { uid: true })) {
-        const messageId = msg.envelope?.messageId || `uid:${allMail}:${msg.uid}`;
+        const messageId = msg.envelope?.messageId || `uid:${user}:${allMail}:${msg.uid}`;
         if (!skip(messageId)) fresh.push({ uid: msg.uid, messageId });
       }
       // Yang terlama dulu: sinkron berikutnya lanjut dari tanggal email terakhir yang diproses.

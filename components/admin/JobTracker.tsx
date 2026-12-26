@@ -45,6 +45,7 @@ type SyncResult = {
   repaired: number;
   linked: number;
   hasMore: boolean;
+  warnings?: string[];
 };
 
 function toDateInput(iso: string | null) {
@@ -106,8 +107,9 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
         return;
       }
       const r = data as SyncResult;
+      const warn = r.warnings?.length ? ` ⚠ ${r.warnings.join(" ")}` : "";
       setSyncMsg({
-        ok: true,
+        ok: !warn,
         text:
           (r.processed === 0
             ? "Tidak ada email baru."
@@ -115,7 +117,8 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
               (r.ignored ? `, ${r.ignored} bukan notifikasi lamaran` : "") +
               (r.hasMore ? ". Masih ada email lain, klik sinkron lagi." : ".")) +
           (r.repaired ? ` ${r.repaired} data lama dirapikan.` : "") +
-          (r.linked ? ` ${r.linked} link lowongan ditambahkan.` : ""),
+          (r.linked ? ` ${r.linked} link lowongan ditambahkan.` : "") +
+          warn,
       });
       await reload();
     } catch {
@@ -331,7 +334,7 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
         {visible.length === 0 && (
           <p className="font-body text-sm text-dim">
             {total === 0
-              ? "Belum ada lamaran. Klik SINKRON GMAIL untuk menarik email dari Jobstreet, atau tambah manual."
+              ? "Belum ada lamaran. Klik SINKRON GMAIL untuk menarik email dari Jobstreet & LinkedIn, atau tambah manual."
               : "Tidak ada lamaran yang cocok dengan filter."}
           </p>
         )}
