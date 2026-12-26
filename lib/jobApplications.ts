@@ -34,6 +34,17 @@ export async function getJobApplications(): Promise<JobApplication[]> {
   return (data ?? []) as JobApplication[];
 }
 
+/** Waktu email terakhir dicatat oleh sinkron (tombol admin maupun cron harian). */
+export async function getLastSyncAt(): Promise<string | null> {
+  const { data } = await createAdminClient()
+    .from("job_application_emails")
+    .select("created_at")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.created_at as string | undefined) ?? null;
+}
+
 /**
  * Ubah link redirect tracking Jobstreet (url.jobstreet.com/...) jadi URL lowongan permanen,
  * mis. https://id.jobstreet.com/id/job/96643045. Kalau gagal, kembalikan link aslinya

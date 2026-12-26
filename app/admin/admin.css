@@ -1,0 +1,233 @@
+/*
+ * Tampilan panel admin (/admin). Semua aturan di-scope ke .admin supaya situs publik tidak terpengaruh.
+ * Variabel warna situs (--bg, --panel, --accent-teal, ...) didefinisikan ulang di sini, jadi editor
+ * lama yang memakai utility Tailwind (bg-panel2, text-teal, border-hairline, ...) ikut palet admin.
+ */
+.admin {
+  color-scheme: light;
+  --bg: #eef4f3;
+  --panel: #fff;
+  --panel-2: #fff;
+  --soft: #e2eceb;
+  --hairline: #d3e0de;
+  --hairline-soft: #e2eceb;
+  --text-primary: #12302d;
+  --text-muted: #4b6562;
+  --text-dim: #5e7774;
+  --accent-teal: #00806b;
+  --on-teal: #fff;
+  --teal-soft: #d5efeb;
+  --accent-amber: #b87400;
+  --idle-ink: #7d4e00;
+  --idle-soft: #fdeecb;
+  --accent-red: #bf2f58;
+  --red-ink: #a82a3a;
+  --red-soft: #fbe1e4;
+  --accent-green: #2f8f4e;
+  --good: #5b5bd6;
+  --good-ink: #4343b5;
+  --good-soft: #e6e6fb;
+  --font-body: var(--font-jakarta), system-ui, sans-serif;
+  --font-display: var(--font-jakarta), system-ui, sans-serif;
+  --radius-sm: 10px;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text-primary);
+  font: 400 16px/1.55 var(--font-body);
+}
+
+.dark .admin {
+  color-scheme: dark;
+  --bg: #0f2221;
+  --panel: #17302e;
+  --panel-2: #17302e;
+  --soft: #213f3c;
+  --hairline: #2c4d4a;
+  --hairline-soft: #213f3c;
+  --text-primary: #eaf5f3;
+  --text-muted: #a5bfbb;
+  --text-dim: #8eaaa6;
+  --accent-teal: #2ba898;
+  --on-teal: #06201d;
+  --teal-soft: #1b4a45;
+  --accent-amber: #c98a1b;
+  --idle-ink: #f7cd7c;
+  --idle-soft: #4a3a17;
+  --accent-red: #e0586a;
+  --red-ink: #ffa9b3;
+  --red-soft: #4e2930;
+  --accent-green: #4fbf74;
+  --good: #8482ee;
+  --good-ink: #c3c2ff;
+  --good-soft: #34356a;
+}
+
+.admin a { color: var(--accent-teal); }
+.admin :focus-visible { outline: 3px solid var(--accent-teal); outline-offset: 2px; }
+.admin ::selection { background: var(--teal-soft); color: var(--text-primary); }
+
+/* Tombol */
+.admin .adm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 8px 18px; border-radius: 12px;
+  border: 1px solid var(--hairline); background: var(--panel); color: var(--text-primary);
+  font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap;
+}
+.admin .adm-btn:hover { border-color: var(--accent-teal); }
+.admin .adm-btn:disabled { opacity: .55; cursor: progress; }
+.admin .adm-btn.main { background: var(--accent-teal); border-color: var(--accent-teal); color: var(--on-teal); }
+.admin .adm-btn.plain { border-color: transparent; background: none; }
+.admin .adm-btn.plain:hover { background: var(--soft); }
+.admin .adm-btn.danger { color: var(--red-ink); }
+
+/* Kerangka */
+.admin .adm-top { display: flex; align-items: center; gap: 8px; padding: 14px 24px; max-width: 1240px; margin: auto; }
+.admin .adm-who { display: flex; align-items: center; gap: 12px; margin-right: auto; min-width: 0; }
+.admin .adm-face {
+  width: 44px; height: 44px; border-radius: 50%; background: var(--accent-teal); color: var(--on-teal);
+  display: grid; place-items: center; font-weight: 700; overflow: hidden; flex: none; position: relative;
+}
+.admin .adm-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.admin .adm-who b { display: block; line-height: 1.25; }
+.admin .adm-who span { font-size: 14px; color: var(--text-muted); }
+.admin .adm-shell {
+  display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 36px;
+  max-width: 1240px; margin: auto; padding: 12px 24px 80px;
+}
+.admin .adm-nav { position: sticky; top: 16px; align-self: start; display: grid; gap: 4px; }
+.admin .adm-nav button {
+  border: 0; background: none; text-align: left; min-height: 44px; padding: 8px 14px; border-radius: 12px;
+  font-weight: 500; color: var(--text-muted); white-space: nowrap;
+}
+.admin .adm-nav button:hover { background: var(--soft); color: var(--text-primary); }
+.admin .adm-nav button[aria-current] { background: var(--teal-soft); color: var(--text-primary); font-weight: 700; }
+.admin .adm-h1 { font-size: 34px; line-height: 1.18; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.admin .adm-lead { color: var(--text-muted); margin: 8px 0 28px; max-width: 62ch; }
+
+/* Ringkasan lamaran */
+.admin .jt-sum { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 40px; align-items: end; margin-bottom: 32px; }
+.admin .jt-sum p { margin-top: 12px; color: var(--text-muted); max-width: 46ch; }
+.admin .jt-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.admin .jt-sum .jt-note { font-size: 14px; margin-top: 12px; }
+.admin .jt-sum .jt-note.err { color: var(--red-ink); }
+.admin .jt-chart h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.admin .jt-bars { display: flex; gap: 6px; height: 156px; }
+.admin .jt-bar {
+  flex: 1; min-width: 0; border: 0; background: none; padding: 4px 2px; border-radius: 10px;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+}
+.admin .jt-bar:hover { background: var(--soft); }
+.admin .jt-bar[aria-pressed="true"] { background: var(--teal-soft); }
+.admin .jt-bar b { font-size: 14px; font-weight: 600; line-height: 1.5; }
+.admin .jt-bar i { display: block; width: 24px; flex: none; margin-top: 2px; }
+.admin .jt-bar i:first-of-type { border-radius: 4px 4px 0 0; }
+.admin .jt-bar span { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+.admin .jt-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--text-muted); margin-top: 8px; list-style: none; padding: 0; }
+.admin .jt-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
+.admin .f-run { background: var(--accent-teal); }
+.admin .f-good { background: var(--good); }
+.admin .f-idle { background: var(--accent-amber); }
+.admin .f-end { background: var(--accent-red); }
+
+/* Penyaring */
+.admin .jt-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.admin .adm-field {
+  min-height: 44px; padding: 8px 14px; border: 1px solid var(--hairline); border-radius: 12px;
+  background: var(--panel); color: var(--text-primary); width: 100%;
+}
+.admin .jt-tools .adm-field { width: auto; }
+.admin .jt-tools input { flex: 1 1 240px; min-width: 0; }
+.admin .jt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.admin .jt-chips button {
+  min-height: 40px; padding: 6px 14px; border: 0; border-radius: 20px; background: var(--soft);
+  font-weight: 500; font-size: 15px; color: var(--text-primary);
+}
+.admin .jt-chips button.zero { background: none; color: var(--text-muted); }
+.admin .jt-chips button[aria-pressed="true"] { background: var(--text-primary); color: var(--bg); }
+.admin .jt-hint { background: var(--idle-soft); color: var(--idle-ink); border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; font-size: 15px; }
+.admin .jt-res { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--text-muted); font-size: 15px; margin-bottom: 12px; }
+.admin .jt-link {
+  border: 0; background: none; color: var(--accent-teal); font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px;
+}
+
+/* Daftar per bulan */
+.admin details.jt-month { background: var(--panel); border: 1px solid var(--hairline); border-radius: 16px; margin-bottom: 12px; }
+.admin .jt-month > summary { display: flex; align-items: baseline; gap: 12px; padding: 16px 20px; list-style: none; border-radius: 16px; cursor: pointer; }
+.admin .jt-month > summary::-webkit-details-marker { display: none; }
+.admin .jt-month > summary h2 { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.admin .jt-month > summary span { color: var(--text-muted); font-size: 15px; }
+.admin .jt-month > summary::after {
+  content: ""; margin-left: auto; width: 9px; height: 9px; border: solid var(--text-muted);
+  border-width: 0 2px 2px 0; transform: rotate(45deg); align-self: center; flex: none;
+}
+.admin .jt-month[open] > summary::after { transform: rotate(225deg); }
+.admin .jt-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 170px 134px auto; gap: 6px 18px;
+  align-items: center; padding: 14px 20px; border-top: 1px solid var(--hairline);
+}
+.admin .jt-row h3 { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.admin .jt-row p { font-size: 15px; color: var(--text-muted); line-height: 1.45; overflow-wrap: anywhere; }
+.admin .jt-row .jt-when b { display: block; color: var(--text-primary); font-weight: 500; }
+.admin .jt-st {
+  width: 100%; min-height: 40px; border: 0; border-radius: 20px; padding: 6px 12px;
+  font-weight: 600; font-size: 15px; background: var(--teal-soft); color: var(--text-primary);
+}
+.admin .jt-st.idle { background: var(--idle-soft); color: var(--idle-ink); }
+.admin .jt-st.end { background: var(--red-soft); color: var(--red-ink); }
+.admin .jt-st.good { background: var(--good-soft); color: var(--good-ink); }
+.admin .jt-st option { background: var(--panel); color: var(--text-primary); }
+.admin .jt-row .jt-do { display: flex; gap: 6px; }
+.admin .jt-row .adm-btn { min-height: 40px; padding: 6px 14px; }
+.admin .jt-empty { padding: 48px 20px; text-align: center; background: var(--panel); border-radius: 16px; }
+.admin .jt-empty h2 { font-size: 20px; font-weight: 700; }
+.admin .jt-empty p { color: var(--text-muted); margin: 6px 0 16px; }
+
+/* Dialog & toast */
+.admin dialog.jt-dialog {
+  border: 0; border-radius: 20px; background: var(--panel); color: var(--text-primary); padding: 26px;
+  width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+}
+.admin dialog.jt-dialog::backdrop { background: #0009; }
+.admin dialog.jt-dialog h2 { font-size: 22px; font-weight: 700; margin-bottom: 16px; }
+.admin .jt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.admin .jt-form label { font-weight: 600; font-size: 15px; min-width: 0; }
+.admin .jt-form .wide { grid-column: 1 / -1; }
+.admin .jt-form .adm-field { display: block; margin-top: 5px; font-weight: 400; font-size: 16px; background: var(--bg); }
+.admin .jt-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.admin .jt-foot .gap { margin-left: auto; }
+.admin .jt-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  background: var(--text-primary); color: var(--bg); border-radius: 14px; padding: 12px 18px;
+  display: flex; gap: 14px; align-items: center; width: max-content; max-width: calc(100vw - 24px); z-index: 50;
+}
+.admin .jt-toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; padding: 6px; }
+
+@media (max-width: 1080px) {
+  .admin .jt-row { grid-template-columns: minmax(0, 1fr) 134px auto; }
+  .admin .jt-row .jt-when { grid-column: 1; grid-row: 2; }
+  .admin .jt-row .jt-when b { display: inline; }
+  .admin .jt-row .jt-st, .admin .jt-row .jt-do { grid-row: 1 / 3; }
+}
+@media (max-width: 860px) {
+  .admin .adm-shell { display: block; padding: 0 16px 72px; }
+  .admin .adm-top { padding: 12px 16px; }
+  .admin .adm-nav {
+    position: static; display: flex; overflow-x: auto; margin: 0 -16px 22px; padding: 4px 16px; scrollbar-width: none;
+  }
+  .admin .jt-sum { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+}
+@media (max-width: 620px) {
+  .admin .adm-h1 { font-size: 28px; }
+  .admin .adm-top .site, .admin .adm-who span { display: none; }
+  .admin .adm-top .adm-btn { padding: 8px 10px; }
+  .admin .jt-row { grid-template-columns: minmax(0, 1fr) auto; padding: 16px; }
+  .admin .jt-row .jt-main, .admin .jt-row .jt-when { grid-column: 1 / -1; grid-row: auto; }
+  .admin .jt-row .jt-st, .admin .jt-row .jt-do { grid-row: auto; margin-top: 6px; }
+  .admin .jt-tools input { flex-basis: 100%; }
+  .admin .jt-tools select { flex: 1; min-width: 0; }
+  .admin .jt-month > summary { padding: 16px; }
+  .admin .jt-month > summary span { font-size: 14px; }
+  .admin .jt-form { grid-template-columns: minmax(0, 1fr); }
+}

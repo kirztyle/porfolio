@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
 import ProfileForm from "./ProfileForm";
 import ResourceEditor, { type Item } from "./ResourceEditor";
 import ProjectDetailsEditor from "./ProjectDetailsEditor";
@@ -28,7 +29,27 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
+const TAB_STORAGE = "admin-tab";
+
+function savedTab(): TabKey {
+  try {
+    const saved = localStorage.getItem(TAB_STORAGE);
+    if (saved && TABS.some((t) => t.key === saved)) return saved as TabKey;
+  } catch {}
+  return "jobs";
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+}
+
 export default function AdminDashboard({
+  fontClassName,
   profile,
   experiences,
   skills,
@@ -36,7 +57,9 @@ export default function AdminDashboard({
   projects,
   certificates,
   jobApplications,
+  lastSyncAt,
 }: {
+  fontClassName: string;
   profile: Profile | null;
   experiences: Experience[];
   skills: Skill[];
@@ -44,9 +67,37 @@ export default function AdminDashboard({
   projects: Project[];
   certificates: Certificate[];
   jobApplications: JobApplication[];
+  lastSyncAt: string | null;
 }) {
-  const [tab, setTab] = useState<TabKey>("profile");
   const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
+  // Tema & tab tersimpan baru diketahui di browser; di server pakai default supaya hidrasi cocok.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const [picked, setPicked] = useState<TabKey | null>(null);
+  const tab: TabKey = picked ?? (mounted ? savedTab() : "jobs");
+
+  function go(key: TabKey) {
+    setPicked(key);
+    try {
+      localStorage.setItem(TAB_STORAGE, key);
+    } catch {}
+    window.scrollTo(0, 0);
+  }
+
+  const isDark = mounted && resolvedTheme === "dark";
+  const name = profile?.name || "Admin";
+  const heading: Record<Exclude<TabKey, "jobs">, [string, string]> = {
+    profile: ["Profil", "Data diri yang tampil di halaman depan portfolio."],
+    experience: ["Pengalaman", `${experiences.length} posisi kerja. Urutan di sini sama dengan di portfolio.`],
+    skills: ["Skills", `${skills.length} kelompok keahlian.`],
+    education: ["Pendidikan", "Riwayat pendidikan formal."],
+    projects: ["Projects", "Project yang tampil di portfolio, beserta detail fitur dan tangkapan layarnya."],
+    certificates: ["Sertifikat", `${certificates.length} sertifikat.`],
+  };
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -55,53 +106,49 @@ export default function AdminDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-bg">
-      <header className="sticky top-0 z-20 border-b border-hairline bg-bg/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div>
-            <p className="font-display text-[10px] tracking-[0.25em] text-teal">
-              ADMIN_PANEL
-            </p>
-            <h1 className="font-display text-lg font-semibold text-primary">
-              Kelola Portfolio
-            </h1>
+    <div className={`admin ${fontClassName}`}>
+      <header className="adm-top">
+        <div className="adm-who">
+          <div className="adm-face" aria-hidden="true">
+            {initials(name)}
+            {profile?.photo_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profile.photo_url} alt="" onError={(e) => e.currentTarget.remove()} />
+            )}
           </div>
-          <div className="flex items-center gap-3">
-            <a
-              href="/"
-              target="_blank"
-              className="font-display text-[11px] tracking-wide text-muted hover:text-teal transition-colors"
-            >
-              LIHAT SITUS →
-            </a>
-            <button
-              onClick={handleLogout}
-              className="rounded-sm border border-hairline px-3 py-1.5 font-display text-[11px] tracking-wide text-muted hover:border-red hover:text-red transition-colors"
-            >
-              KELUAR
-            </button>
+          <div>
+            <b>{name}</b>
+            <span>Kelola Portfolio</span>
           </div>
         </div>
+        <button className="adm-btn plain" onClick={() => setTheme(isDark ? "light" : "dark")}>
+          {mounted ? (isDark ? "Mode terang" : "Mode gelap") : "Tema"}
+        </button>
+        <a className="adm-btn plain site" href="/" target="_blank" rel="noopener">
+          Lihat situs
+        </a>
+        <button className="adm-btn plain" onClick={handleLogout}>
+          Keluar
+        </button>
       </header>
 
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <div className="flex flex-wrap gap-2 border-b border-hairline pb-4">
+      <div className="adm-shell">
+        <nav className="adm-nav" aria-label="Bagian portfolio">
           {TABS.map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`rounded-sm px-3 py-2 font-display text-xs tracking-wide transition-colors ${
-                tab === t.key
-                  ? "bg-teal text-bg"
-                  : "border border-hairline text-muted hover:text-primary"
-              }`}
-            >
+            <button key={t.key} onClick={() => go(t.key)} aria-current={tab === t.key ? "page" : undefined}>
               {t.label}
             </button>
           ))}
-        </div>
+        </nav>
 
-        <div className="mt-8">
+        <main className="min-w-0">
+          {tab !== "jobs" && (
+            <>
+              <h1 className="adm-h1">{heading[tab][0]}</h1>
+              <p className="adm-lead">{heading[tab][1]}</p>
+            </>
+          )}
+
           {tab === "profile" && <ProfileForm initial={profile} />}
 
           {tab === "experience" && (
@@ -248,8 +295,8 @@ export default function AdminDashboard({
             />
           )}
 
-          {tab === "jobs" && <JobTracker initialItems={jobApplications} />}
-        </div>
+          {tab === "jobs" && <JobTracker initialItems={jobApplications} lastSyncAt={lastSyncAt} />}
+        </main>
       </div>
     </div>
   );
