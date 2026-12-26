@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchJobEmails, gmailConfigured } from "@/lib/gmail";
@@ -18,10 +18,27 @@ const BATCH = 150;
 /** Sinkron pertama melihat ke belakang sejauh ini. */
 const FIRST_SYNC_DAYS = 180;
 
+/** Tombol "Sinkron Gmail" di admin (sesi login). */
 export async function POST() {
   if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  return runSync();
+}
+
+/**
+ * Sinkron harian oleh Vercel Cron (lihat vercel.json). Vercel mengirim
+ * `Authorization: Bearer $CRON_SECRET` bila env CRON_SECRET diset.
+ */
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return runSync();
+}
+
+async function runSync() {
   if (!gmailConfigured()) {
     return NextResponse.json(
       { error: "Gmail belum dikonfigurasi. Isi GMAIL_USER dan GMAIL_APP_PASSWORD di environment." },
