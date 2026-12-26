@@ -3,7 +3,12 @@ import { isAuthenticated } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchJobEmails, gmailConfigured } from "@/lib/gmail";
 import { dedupeKey, parseJobEmail } from "@/lib/jobEmail";
-import { repairJobApplications, type JobApplication } from "@/lib/jobApplications";
+import {
+  mapLimit,
+  repairJobApplications,
+  resolveJobLink,
+  type JobApplication,
+} from "@/lib/jobApplications";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -35,8 +40,8 @@ export async function POST() {
   }
 
   const [{ data: seenRows, error: seenErr }, { data: appRows, error: appErr }] = await Promise.all([
-    db.from("job_application_emails").select("message_id, received_at"),
-    db.from("job_applications").select("id, dedupe_key, status, applied_at, last_update_at"),
+    db.from("job_application_emails").select("message_id, application_id, kind, received_at"),
+    db.from("job_applications").select("id, dedupe_key, status, applied_at, last_update_at, link"),
   ]);
   if (seenErr || appErr) {
     return NextResponse.json(
@@ -51,13 +56,32 @@ export async function POST() {
     (max, r) => Math.max(max, r.received_at ? new Date(r.received_at).getTime() : 0),
     0,
   );
-  const since = latest
+  let since = latest
     ? new Date(latest - 2 * 86400_000)
     : new Date(Date.now() - FIRST_SYNC_DAYS * 86400_000);
 
+  // Lamaran Jobstreet tanpa link (diimpor sebelum fitur link ada): ambil ulang email
+  // konfirmasinya supaya link lowongan bisa diisi.
+  const withoutLink = new Set((appRows ?? []).filter((r) => !r.link).map((r) => r.id as number));
+  // message_id -> id lamaran asalnya (dipasang langsung, tanpa mencocokkan nama lagi).
+  const refetch = new Map(
+    (seenRows ?? [])
+      .filter((r) => r.kind === "applied" && withoutLink.has(r.application_id as number))
+      .map((r) => [r.message_id as string, r.application_id as number]),
+  );
+  for (const r of seenRows ?? []) {
+    if (refetch.has(r.message_id as string) && r.received_at && new Date(r.received_at) < since) {
+      since = new Date(new Date(r.received_at).getTime() - 86400_000);
+    }
+  }
+
   let fetched;
   try {
-    fetched = await fetchJobEmails({ since, limit: BATCH, skip: (id) => seen.has(id) });
+    fetched = await fetchJobEmails({
+      since,
+      limit: BATCH,
+      skip: (id) => seen.has(id) && !refetch.has(id),
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const auth = /auth|credential|login/i.test(msg);
@@ -71,7 +95,7 @@ export async function POST() {
     );
   }
 
-  type AppRow = Pick<JobApplication, "id" | "status" | "applied_at" | "last_update_at">;
+  type AppRow = Pick<JobApplication, "id" | "status" | "applied_at" | "last_update_at" | "link">;
   const byKey = new Map<string, AppRow>(
     (appRows ?? []).map((r) => [r.dedupe_key as string, r as AppRow]),
   );
@@ -79,10 +103,35 @@ export async function POST() {
   let created = 0;
   let updated = 0;
   let ignored = 0;
+  let linked = 0;
   const emailRows: Record<string, unknown>[] = [];
 
-  for (const mail of fetched.emails) {
-    const parsed = parseJobEmail(mail);
+  // Resolve link tracking -> URL lowongan, hanya untuk lamaran yang belum punya link.
+  const parsedMails = fetched.emails.map((mail) => ({ mail, parsed: parseJobEmail(mail) }));
+  const toResolve = parsedMails.filter(({ mail, parsed }) => {
+    if (!parsed?.link) return false;
+    if (refetch.has(mail.messageId)) return true;
+    const existing = byKey.get(dedupeKey(parsed.source, parsed.position, parsed.company));
+    return !existing?.link;
+  });
+  const resolved = new Map<string, string>();
+  await mapLimit(toResolve, 8, async ({ parsed }) => {
+    resolved.set(parsed!.link!, await resolveJobLink(parsed!.link!));
+  });
+
+  for (const { mail, parsed } of parsedMails) {
+    const link = parsed?.link ? resolved.get(parsed.link) : undefined;
+
+    const refetchAppId = refetch.get(mail.messageId);
+    if (refetchAppId !== undefined) {
+      if (link) {
+        const { error } = await db.from("job_applications").update({ link }).eq("id", refetchAppId);
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        linked++;
+      }
+      continue;
+    }
+
     const receivedAt = (mail.date ?? new Date()).toISOString();
     if (!parsed) {
       ignored++;
@@ -105,9 +154,10 @@ export async function POST() {
           // Email pembaruan tanpa konfirmasi sebelumnya: tanggal lamar tidak diketahui.
           applied_at: parsed.status === "applied" ? receivedAt : null,
           last_update_at: receivedAt,
+          link: link ?? null,
           dedupe_key: key,
         })
-        .select("id, status, applied_at, last_update_at")
+        .select("id, status, applied_at, last_update_at, link")
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       byKey.set(key, data as AppRow);
@@ -116,6 +166,10 @@ export async function POST() {
     } else {
       appId = existing.id;
       const patch: Partial<AppRow> = {};
+      if (link && !existing.link) {
+        patch.link = link;
+        linked++;
+      }
       if (parsed.status === "applied") {
         if (!existing.applied_at) patch.applied_at = receivedAt;
       } else if (
@@ -152,11 +206,12 @@ export async function POST() {
 
   return NextResponse.json({
     matched: fetched.matched,
-    processed: fetched.emails.length,
+    processed: fetched.emails.filter((m) => !refetch.has(m.messageId)).length,
     created,
     updated,
     ignored,
     repaired: repaired.cleaned + repaired.merged,
+    linked,
     // Masih ada email baru yang belum diambil di batch ini.
     hasMore: fetched.emails.length === BATCH,
   });

@@ -20,7 +20,25 @@ export type ParsedJobEmail = {
   company: string;
   /** "applied" = konfirmasi lamaran terkirim; selain itu = pembaruan status. */
   status: JobStatus;
+  /** Link kartu lowongan di email (biasanya redirect tracking; di-resolve saat sinkron). */
+  link?: string;
 };
+
+/**
+ * Cari href kartu lowongan yang dilamar: anchor yang teksnya memuat "Dilamar pada"/"Applied on",
+ * atau diawali nama posisi. Rekomendasi lowongan lain di email tidak cocok dengan dua kriteria ini.
+ */
+export function extractJobLink(html: string, position: string): string | undefined {
+  const pos = normalizeText(position).toLowerCase();
+  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const text = normalizeText(htmlToText(m[2])).toLowerCase();
+    if (/dilamar pada|applied on/.test(text) || (pos && text.startsWith(pos))) {
+      const href = m[1].replace(/&amp;/g, "&");
+      if (/^https?:\/\//i.test(href)) return href;
+    }
+  }
+  return undefined;
+}
 
 /** Hapus karakter tak terlihat (Jobstreet menyisipkan zero-width space di tanggal) & rapikan spasi. */
 export function normalizeText(s: string): string {
@@ -103,7 +121,7 @@ export function parseJobEmail(input: {
   if (applied && /berhasil dikirim|successfully (sent|submitted)|application (was )?sent/i.test(subject + " " + body)) {
     const position = clean(applied[1]);
     const company = clean(applied[2]);
-    if (position && company) return { source, position, company, status: "applied" };
+    if (position && company) return { source, position, company, status: "applied", link: jobLink(input.html, position) };
   }
 
   // 2) Pembaruan status.
@@ -126,8 +144,12 @@ export function parseJobEmail(input: {
 
     const position = clean(m[1]);
     const company = clean(m[2]);
-    if (position && company) return { source, position, company, status };
+    if (position && company) return { source, position, company, status, link: jobLink(input.html, position) };
   }
 
   return null;
+}
+
+function jobLink(html: string | null | undefined, position: string) {
+  return html ? extractJobLink(html, position) : undefined;
 }

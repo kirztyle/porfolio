@@ -43,6 +43,7 @@ type SyncResult = {
   updated: number;
   ignored: number;
   repaired: number;
+  linked: number;
   hasMore: boolean;
 };
 
@@ -113,7 +114,8 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
             : `${r.processed} email diproses — ${r.created} lamaran baru, ${r.updated} diperbarui` +
               (r.ignored ? `, ${r.ignored} bukan notifikasi lamaran` : "") +
               (r.hasMore ? ". Masih ada email lain, klik sinkron lagi." : ".")) +
-          (r.repaired ? ` ${r.repaired} data lama dirapikan.` : ""),
+          (r.repaired ? ` ${r.repaired} data lama dirapikan.` : "") +
+          (r.linked ? ` ${r.linked} link lowongan ditambahkan.` : ""),
       });
       await reload();
     } catch {
@@ -340,13 +342,7 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
           >
             <div className="min-w-0">
               <p className="font-display text-sm font-medium text-primary break-words">
-                {it.link ? (
-                  <a href={it.link} target="_blank" rel="noopener noreferrer" className="hover:text-teal">
-                    {it.position} ↗
-                  </a>
-                ) : (
-                  it.position
-                )}
+                {it.position}
               </p>
               <p className="mt-0.5 font-body text-xs text-muted break-words">
                 {it.company}
@@ -373,6 +369,17 @@ export default function JobTracker({ initialItems }: { initialItems: JobApplicat
                   </option>
                 ))}
               </select>
+              {it.link && (
+                <a
+                  href={it.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Buka lowongan ${it.position} di ${it.source}`}
+                  className="rounded-sm border border-teal/50 px-2 py-1 font-display text-[10px] tracking-wide text-teal transition-colors hover:bg-teal hover:text-bg"
+                >
+                  Lowongan ↗
+                </a>
+              )}
               <SmallBtn onClick={() => startEdit(it)}>Edit</SmallBtn>
               <SmallBtn danger onClick={() => remove(it.id)}>
                 Hapus

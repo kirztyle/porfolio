@@ -34,6 +34,39 @@ export async function getJobApplications(): Promise<JobApplication[]> {
   return (data ?? []) as JobApplication[];
 }
 
+/**
+ * Ubah link redirect tracking Jobstreet (url.jobstreet.com/...) jadi URL lowongan permanen,
+ * mis. https://id.jobstreet.com/id/job/96643045. Kalau gagal, kembalikan link aslinya
+ * (tetap bisa dibuka di browser selama tracking-nya masih berlaku).
+ */
+export async function resolveJobLink(url: string): Promise<string> {
+  try {
+    const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+    const location = res.headers.get("location");
+    if (!location) return url;
+    const target = new URL(location, url);
+    const id = target.pathname.match(/\/job\/(\d+)/)?.[1];
+    return id ? `${target.origin}${target.pathname.slice(0, target.pathname.indexOf("/job/"))}/job/${id}` : url;
+  } catch {
+    return url;
+  }
+}
+
+/** Jalankan `fn` untuk tiap item dengan paralel terbatas. */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return out;
+}
+
 function time(iso: string | null) {
   return iso ? new Date(iso).getTime() : 0;
 }
