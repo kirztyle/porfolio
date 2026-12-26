@@ -12,8 +12,10 @@
     "@react-pdf/renderer": "^4.9.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
+    "imapflow": "^2.15.2",
     "jose": "^6.2.12",
     "lucide-react": "^1.58.0",
+    "mailparser": "^3.15.13",
     "next": "16.3.0",
     "next-themes": "^0.4.6",
     "react": "19.2.8",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

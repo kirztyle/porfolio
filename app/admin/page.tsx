@@ -1,11 +1,12 @@
 import { getPortfolioData } from "@/lib/data";
+import { getJobApplications } from "@/lib/jobApplications";
 import AdminDashboard from "@/components/admin/AdminDashboard";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const { profile, experiences, skills, education, projects, certificates } =
-    await getPortfolioData();
+  const [{ profile, experiences, skills, education, projects, certificates }, jobApplications] =
+    await Promise.all([getPortfolioData(), getJobApplications()]);
 
   return (
     <AdminDashboard
@@ -15,6 +16,7 @@ export default async function AdminPage() {
       education={education}
       projects={projects}
       certificates={certificates}
+      jobApplications={jobApplications}
     />
   );
 }

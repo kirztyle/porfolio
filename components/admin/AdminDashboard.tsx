@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ProfileForm from "./ProfileForm";
 import ResourceEditor, { type Item } from "./ResourceEditor";
 import ProjectDetailsEditor from "./ProjectDetailsEditor";
+import JobTracker from "./JobTracker";
 import type {
   Profile,
   Experience,
@@ -13,6 +14,7 @@ import type {
   Project,
   Certificate,
 } from "@/lib/data";
+import type { JobApplication } from "@/lib/jobApplications";
 
 const TABS = [
   { key: "profile", label: "Profil" },
@@ -21,6 +23,7 @@ const TABS = [
   { key: "education", label: "Pendidikan" },
   { key: "projects", label: "Projects" },
   { key: "certificates", label: "Sertifikat" },
+  { key: "jobs", label: "Lamaran Kerja" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -32,6 +35,7 @@ export default function AdminDashboard({
   education,
   projects,
   certificates,
+  jobApplications,
 }: {
   profile: Profile | null;
   experiences: Experience[];
@@ -39,6 +43,7 @@ export default function AdminDashboard({
   education: Education[];
   projects: Project[];
   certificates: Certificate[];
+  jobApplications: JobApplication[];
 }) {
   const [tab, setTab] = useState<TabKey>("profile");
   const router = useRouter();
@@ -242,6 +247,8 @@ export default function AdminDashboard({
               ]}
             />
           )}
+
+          {tab === "jobs" && <JobTracker initialItems={jobApplications} />}
         </div>
       </div>
     </div>
