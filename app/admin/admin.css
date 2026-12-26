@@ -89,6 +89,7 @@
   display: grid; place-items: center; font-weight: 700; overflow: hidden; flex: none; position: relative;
 }
 .admin .adm-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.admin .adm-face.photo { background: none; }
 .admin .adm-who b { display: block; line-height: 1.25; }
 .admin .adm-who span { font-size: 14px; color: var(--text-muted); }
 .admin .adm-shell {

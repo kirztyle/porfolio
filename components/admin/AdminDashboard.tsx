@@ -78,6 +78,8 @@ export default function AdminDashboard({
     () => false,
   );
   const [picked, setPicked] = useState<TabKey | null>(null);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const showPhoto = !!profile?.photo_url && !photoFailed;
   const tab: TabKey = picked ?? (mounted ? savedTab() : "jobs");
 
   function go(key: TabKey) {
@@ -109,11 +111,13 @@ export default function AdminDashboard({
     <div className={`admin ${fontClassName}`}>
       <header className="adm-top">
         <div className="adm-who">
-          <div className="adm-face" aria-hidden="true">
-            {initials(name)}
-            {profile?.photo_url && (
+          {/* Foto (sering PNG transparan) tampil tanpa latar; inisial hanya jika foto tak ada/gagal. */}
+          <div className={`adm-face${showPhoto ? " photo" : ""}`} aria-hidden="true">
+            {showPhoto ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={profile.photo_url} alt="" onError={(e) => e.currentTarget.remove()} />
+              <img src={profile!.photo_url!} alt="" onError={() => setPhotoFailed(true)} />
+            ) : (
+              initials(name)
             )}
           </div>
           <div>
