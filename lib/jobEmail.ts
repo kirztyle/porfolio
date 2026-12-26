@@ -45,9 +45,15 @@ export function htmlToText(html: string): string {
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 }
 
-/** Rapikan nama hasil regex: spasi & titik di ujung ("PT Nirwana Lestari." -> "PT Nirwana Lestari"). */
-function clean(s: string | undefined): string {
-  return normalizeText(s ?? "").replace(/[\s.,]+$/, "");
+/**
+ * Rapikan nama hasil regex. Versi plain-text email Jobstreet menempelkan placeholder tracking
+ * & link tepat setelah nama perusahaan ("PT X %%str_to_replace_open_tracking%% jobstreet [https://...]"),
+ * jadi potong di situ, lalu buang spasi & titik di ujung ("PT Nirwana Lestari." -> "PT Nirwana Lestari").
+ */
+export function clean(s: string | undefined): string {
+  return normalizeText(s ?? "")
+    .replace(/\s*(%%|\[|<?https?:\/\/).*$/i, "")
+    .replace(/[\s.,]+$/, "");
 }
 
 /** Kunci dedupe; harus sama dengan kolom `dedupe_key` di job_applications. */
@@ -84,7 +90,8 @@ export function parseJobEmail(input: {
   if (!from.includes("jobstreet")) return null;
 
   const subject = normalizeText(input.subject);
-  const body = normalizeText(input.text || (input.html ? htmlToText(input.html) : ""));
+  // Utamakan HTML: versi plain-text Jobstreet berisi link tracking yang menyusup ke kalimat.
+  const body = normalizeText(input.html ? htmlToText(input.html) : input.text || "");
   const source = "jobstreet";
 
   // 1) Konfirmasi lamaran terkirim.
